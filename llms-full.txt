@@ -1,7 +1,7 @@
 # Movin' In - Full Documentation Context
 
 > Auto-generated full documentation context compiled from the Movin' In Wiki.
-> Generated on: 2026-11-29T21:26:22Z
+> Generated on: 2026-12-02T14:53:17Z
 
 ---
 
@@ -1823,9 +1823,9 @@ Finally, set the SMTP options. SMTP options are necessary for sign up. You can u
 ```env
 MI_SMTP_HOST=smtp-relay.brevo.com
 MI_SMTP_PORT=587
-MI_SMTP_USER=admin@bookcars.com
+MI_SMTP_USER=admin@movinin.io
 MI_SMTP_PASS=PASSWORD
-MI_SMTP_FROM=admin@bookcars.com
+MI_SMTP_FROM=admin@movinin.io
 ```
 
 <!--
