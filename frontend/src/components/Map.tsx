@@ -1,4 +1,4 @@
-import React, { Dispatch, ReactNode, SetStateAction, useState } from 'react'
+import React, { Dispatch, ReactNode, SetStateAction, useEffect, useRef, useState } from 'react'
 import { MapContainer, Marker, Popup, TileLayer, useMapEvents } from 'react-leaflet'
 import L, { LatLngExpression } from 'leaflet'
 import icon from 'leaflet/dist/images/marker-icon.png'
@@ -85,17 +85,25 @@ const Map = ({
 }: MapProps) => {
   const _initialZoom = initialZoom || 5.5
   const [zoom, setZoom] = useState(_initialZoom)
-  const [map, setMap] = useState<L.Map | null>(null)
+  const map = useRef<L.Map | null>(null)
 
-  if (map) {
-    map.attributionControl.setPrefix('')
-  }
+  useEffect(() => {
+    if (map.current) {
+      map.current.invalidateSize()
+    }
+  }, [map])
+
+  useEffect(() => {
+    if (map.current && position) {
+      map.current.setView(position, _initialZoom)
+    }
+  }, [position, _initialZoom, map])
 
   //
   // Tile server
   //
 
-  const tileURL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+  const tileURL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
   // const language = UserService.getLanguage()
   // let tileURL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
   // if (language === 'fr') {
@@ -151,10 +159,10 @@ const Map = ({
         center={position}
         zoom={_initialZoom}
         className={`${className ? `${className} ` : ''}map`}
-        ref={setMap}
+        ref={map}
       >
         <TileLayer
-          // attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url={tileURL}
         />
         <ZoomTracker setZoom={setZoom} />
