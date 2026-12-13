@@ -1,9 +1,8 @@
 {
   "expo": {
-    "newArchEnabled": true,
-    "jsEngine": "hermes",
     "name": "Movin' In",
-    "version": "6.9.0",
+    "version": "8.2.0",
+    "scheme": "movinin",
     "slug": "movinin",
     "icon": "./assets/icon.png",
     "assetBundlePatterns": [
@@ -14,16 +13,17 @@
       "image": "./assets/splash.png"
     },
     "android": {
-      "versionCode": 690,
+      "versionCode": 820,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png"
       },
       "icon": "./assets/icon.png",
       "googleServicesFile": "./google-services.json",
-      "package": "com.movinin"
+      "package": "com.movinin",
+      "backgroundColor": "#00000000"
     },
     "ios": {
-      "buildNumber": "6.9.0",
+      "buildNumber": "8.2.0",
       "supportsTablet": true,
       "icon": "./assets/icon.png",
       "bundleIdentifier": "com.movinin",
@@ -64,7 +64,8 @@
       "expo-asset",
       "expo-font",
       "react-native-fbsdk-next",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-router"
     ],
     "owner": "aelassas",
     "extra": {
@@ -76,7 +77,8 @@
       "url": "https://u.expo.dev/68f84550-e978-45b5-9de1-da514eb547fe"
     },
     "experiments": {
-      "tsconfigPaths": true
+      "tsconfigPaths": true,
+      "typedRoutes": true
     },
     "runtimeVersion": {
       "policy": "appVersion"
