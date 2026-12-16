@@ -1,8 +1,21 @@
 # Releases
 
+## [Movin' In 8.2](https://github.com/aelassas/movinin/releases/tag/v8.2) – 2026-12-16
+
+* fix(frontend): show OpenStreetMap attribution on maps
+* fix(frontend): sync map size/view
+
+### Assets
+- [movinin-8.2.apk](https://github.com/aelassas/movinin/releases/download/v8.2/movinin-8.2.apk) (114.97 MB)
+- [movinin-db.zip](https://github.com/aelassas/movinin/releases/download/v8.2/movinin-db.zip) (4.74 MB)
+
+### Source Code
+- [Source code (zip)](https://api.github.com/repos/aelassas/movinin/zipball/v8.2)
+- [Source code (tar)](https://api.github.com/repos/aelassas/movinin/tarball/v8.2)
+
 ## [Movin' In 8.1](https://github.com/aelassas/movinin/releases/tag/v8.1) – 2026-11-25
 
-* fix(security): enforce ownership checks on push tokens and email notifications
+* fix(security): enforce ownership checks on push tokens and email notifications ([GHSA-3jc8-qrxx-hjc3](https://github.com/aelassas/movinin/security/advisories/GHSA-3jc8-qrxx-hjc3), reported by @kats1123)
 * fix(admin): show saving overlay when creating or updating bookings, properties, locations, countries, and users
 * fix(admin,frontend): use fixed positioning for overlay backdrop
 
