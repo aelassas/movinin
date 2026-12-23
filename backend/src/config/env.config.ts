@@ -471,6 +471,22 @@ export const RECAPTCHA_REQUIRED = process.env.NODE_ENV === 'production'
 export const RECAPTCHA_MIN_SCORE = Number.parseFloat(__env__('MI_RECAPTCHA_MIN_SCORE', false, '0.5'))
 
 /**
+ * IP geolocation provider: ipinfo or internetdata.
+ * Default is ipinfo.
+ *
+ * @type {string}
+ */
+export const IP_GEOLOCATION_PROVIDER = __env__('MI_IP_GEOLOCATION_PROVIDER', false, 'ipinfo').toLowerCase()
+
+/**
+ * internetdata.io API key.
+ * Optional, country lookups work without one.
+ *
+ * @type {string}
+ */
+export const INTERNETDATA_API_KEY = __env__('MI_INTERNETDATA_API_KEY', false)
+
+/**
  * ipinfo.io API key.
  * Required for more tha, 1000 requests/day.
  *
@@ -479,7 +495,7 @@ export const RECAPTCHA_MIN_SCORE = Number.parseFloat(__env__('MI_RECAPTCHA_MIN_S
 export const IPINFO_API_KEY = __env__('MI_IPINFO_API_KEY', false)
 
 /**
- * Default ISO 2 country code ipinfo.io.
+ * Default ISO 2 country code, whichever provider is used.
  *
  * @type {string}
  */
