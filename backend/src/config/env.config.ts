@@ -472,6 +472,7 @@ export const RECAPTCHA_MIN_SCORE = Number.parseFloat(__env__('MI_RECAPTCHA_MIN_S
 
 /**
  * IP geolocation provider: ipinfo or internetdata.
+ * Set to ip2location to use IP2Location.io.
  * Default is ipinfo.
  *
  * @type {string}
@@ -485,6 +486,14 @@ export const IP_GEOLOCATION_PROVIDER = __env__('MI_IP_GEOLOCATION_PROVIDER', fal
  * @type {string}
  */
 export const INTERNETDATA_API_KEY = __env__('MI_INTERNETDATA_API_KEY', false)
+
+/**
+ * IP2Location.io API key.
+ * Optional, country lookups work without one.
+ *
+ * @type {string}
+ */
+export const IP2LOCATION_API_KEY = __env__('MI_IP2LOCATION_API_KEY', false)
 
 /**
  * ipinfo.io API key.

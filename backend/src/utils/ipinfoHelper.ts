@@ -55,6 +55,20 @@ const getInternetDataCountry = async (ip: string): Promise<string | undefined> =
 }
 
 /**
+ * Look up the country of an IP address with IP2Location.io.
+ *
+ * @async
+ * @param {string} ip
+ * @returns {Promise<string | undefined>}
+ */
+const getIP2LocationCountry = async (ip: string): Promise<string | undefined> => {
+  const headers: Record<string, string> = env.IP2LOCATION_API_KEY ? { Authorization: `Bearer ${env.IP2LOCATION_API_KEY}` } : {}
+  const response = await axios.get('https://api.ip2location.io/', { params: { ip }, headers })
+  // A reserved or private address answers 200 with a null country_code
+  return response.data.country_code || undefined
+}
+
+/**
  * Return ISO 2 country code from IP.
  *
  * @async
@@ -63,9 +77,14 @@ const getInternetDataCountry = async (ip: string): Promise<string | undefined> =
  */
 export const getCountryCode = async (ip: string): Promise<string> => {
   try {
-    const country = env.IP_GEOLOCATION_PROVIDER === 'internetdata'
-      ? await getInternetDataCountry(ip)
-      : await getIpInfoCountry(ip)
+    let country: string | undefined
+    if (env.IP_GEOLOCATION_PROVIDER === 'ip2location') {
+      country = await getIP2LocationCountry(ip)
+    } else {
+      country = env.IP_GEOLOCATION_PROVIDER === 'internetdata'
+        ? await getInternetDataCountry(ip)
+        : await getIpInfoCountry(ip)
+    }
     return (country || DEFAULT_COUNTRY).toUpperCase()
   } catch (error) {
     logger.error('Error fetching country code:', error)
