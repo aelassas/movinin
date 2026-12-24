@@ -45,6 +45,7 @@ Movin' In supports 8 languages (English, French, Spanish, German, Portuguese, It
 * [Install Guide (Docker)](https://github.com/aelassas/movinin/wiki/Installing-(Docker))
 * [Development Database](https://github.com/aelassas/movinin/wiki/Development-Database)
 * [Full Documentation](https://github.com/aelassas/movinin/wiki)
+* [NestPlot](https://nestplot.com) - Operator software for property management, self-storage, parking and RV/boat — tenants pay you directly through your own Stripe (0% platform fee).
 
 ## Stats for Nerds
 
