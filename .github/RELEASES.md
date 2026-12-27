@@ -1,5 +1,20 @@
 # Releases
 
+## [Movin' In 8.3](https://github.com/aelassas/movinin/releases/tag/v8.3) – 2026-12-27
+
+* feat(backend): add internetdata as an IP geolocation provider (#74, by @UmanShahzad)
+* feat(backend): add ip2location as an IP geolocation provider (#75, by @kim-ip2location)
+* ci(release.yml): prevent push race conditions and detached HEAD checkout
+* ci(bump-version.yml): prevent push race conditions with concurrency and retry loop
+
+### Assets
+- [movinin-8.3.apk](https://github.com/aelassas/movinin/releases/download/v8.3/movinin-8.3.apk) (114.97 MB)
+- [movinin-db.zip](https://github.com/aelassas/movinin/releases/download/v8.3/movinin-db.zip) (4.74 MB)
+
+### Source Code
+- [Source code (zip)](https://api.github.com/repos/aelassas/movinin/zipball/v8.3)
+- [Source code (tar)](https://api.github.com/repos/aelassas/movinin/tarball/v8.3)
+
 ## [Movin' In 8.2](https://github.com/aelassas/movinin/releases/tag/v8.2) – 2026-12-16
 
 * fix(frontend): show OpenStreetMap attribution on maps
