@@ -1,5 +1,17 @@
 # Releases
 
+## [Movin' In 8.4](https://github.com/aelassas/movinin/releases/tag/v8.4) – 2026-12-30
+
+* fix(security): prevent checkout session and payment reuse ([GHSA-86w9-4wvq-r94w](https://github.com/aelassas/movinin/security/advisories/GHSA-86w9-4wvq-r94w), reported by @hey-research-lab)
+
+### Assets
+- [movinin-8.4.apk](https://github.com/aelassas/movinin/releases/download/v8.4/movinin-8.4.apk) (114.97 MB)
+- [movinin-db.zip](https://github.com/aelassas/movinin/releases/download/v8.4/movinin-db.zip) (4.74 MB)
+
+### Source Code
+- [Source code (zip)](https://api.github.com/repos/aelassas/movinin/zipball/v8.4)
+- [Source code (tar)](https://api.github.com/repos/aelassas/movinin/tarball/v8.4)
+
 ## [Movin' In 8.3](https://github.com/aelassas/movinin/releases/tag/v8.3) – 2026-12-27
 
 * feat(backend): add internetdata as an IP geolocation provider (#74, by @UmanShahzad)
