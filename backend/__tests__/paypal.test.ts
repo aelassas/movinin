@@ -269,6 +269,16 @@ describe('POST /api/check-paypal-order/:bookingId/:orderId', () => {
       expect(res.statusCode).toBe(400)
       expect(res.text).toBe('Booking ID mismatch')
 
+      // test failure (missing invoice id)
+      mockGetOrder.mockImplementation(() => Promise.resolve(mockPayPalOrder({}, {
+        invoice_id: undefined,
+      })))
+
+      res = await request(app)
+        .post(`/api/check-paypal-order/${booking._id.toString()}/${orderId}`)
+      expect(res.statusCode).toBe(400)
+      expect(res.text).toBe('Booking ID mismatch')
+
       // test success (deposit)
       await booking.deleteOne()
       booking = new Booking({

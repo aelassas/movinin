@@ -652,6 +652,124 @@ describe('POST /api/check-checkout-session/:sessionId', () => {
   })
 })
 
+it('should reject reusing a paid checkout session payment intent for another booking', async () => {
+  const baseCurrency = env.BASE_CURRENCY.toLowerCase()
+  const sessionId = nanoid()
+  const paymentIntentId = `pi_${nanoid()}`
+  const expireAt = new Date()
+  expireAt.setSeconds(expireAt.getSeconds() + env.BOOKING_EXPIRE_AT)
+
+  const agencyName = nanoid()
+  const agencyId = await testHelper.createAgency(`${agencyName}@test.movinin.ma`, agencyName)
+  const renter = new User({
+    fullName: 'renter',
+    email: testHelper.GetRandomEmail(),
+    language: testHelper.LANGUAGE,
+    type: movininTypes.UserType.User,
+  })
+  await renter.save()
+
+  const property = new Property({
+    name: 'Replay Test House',
+    agency: agencyId,
+    type: movininTypes.PropertyType.House,
+    description: '<p>Test</p>',
+    image: 'image.png',
+    images: ['image.png'],
+    bedrooms: 2,
+    bathrooms: 1,
+    kitchens: 1,
+    parkingSpaces: 1,
+    size: 100,
+    petsAllowed: false,
+    furnished: true,
+    aircon: true,
+    minimumAge: 21,
+    location: testHelper.GetRandromObjectId(),
+    address: '',
+    price: 300,
+    hidden: true,
+    cancellation: 0,
+    available: false,
+    rentalTerm: movininTypes.RentalTerm.Daily,
+  })
+  await property.save()
+
+  const locationId = await testHelper.createLocation('location en', 'location fr', testHelper.GetRandromObjectIdAsString())
+
+  const firstBooking = new Booking({
+    agency: agencyId,
+    property: property._id.toString(),
+    renter: renter._id.toString(),
+    location: locationId,
+    from: new Date(2027, 5, 1),
+    to: new Date(2027, 5, 4),
+    status: movininTypes.BookingStatus.Void,
+    sessionId,
+    expireAt,
+    cancellation: false,
+    price: 300,
+  })
+  await firstBooking.save()
+
+  const secondBooking = new Booking({
+    agency: agencyId,
+    property: property._id.toString(),
+    renter: renter._id.toString(),
+    location: locationId,
+    from: new Date(2027, 5, 10),
+    to: new Date(2027, 5, 13),
+    status: movininTypes.BookingStatus.Void,
+    sessionId,
+    expireAt,
+    cancellation: false,
+    price: 300,
+  })
+  await secondBooking.save()
+
+  try {
+    jest.resetModules()
+    await jest.unstable_mockModule('../src/payment/stripe.js', () => ({
+      default: {
+        checkout: {
+          sessions: {
+            retrieve: jest.fn(() => Promise.resolve({
+              payment_status: 'paid',
+              amount_total: 30000,
+              currency: baseCurrency,
+              payment_intent: paymentIntentId,
+            })),
+          },
+        },
+      },
+    }))
+
+    // First booking succeeds and binds paymentIntentId
+    const firstRes = await request(app).post(`/api/check-checkout-session/${sessionId}`)
+    expect(firstRes.statusCode).toBe(200)
+    const savedFirst = await Booking.findById(firstBooking._id)
+    expect(savedFirst?.status).toBe(movininTypes.BookingStatus.Paid)
+    expect(savedFirst?.paymentIntentId).toBe(paymentIntentId)
+
+    // Second booking using the same session/payment_intent is rejected
+    const secondRes = await request(app).post(`/api/check-checkout-session/${sessionId}`)
+    expect(secondRes.statusCode).toBe(400)
+    expect(secondRes.text).toContain('already been used')
+    const savedSecond = await Booking.findById(secondBooking._id)
+    expect(savedSecond?.status).toBe(movininTypes.BookingStatus.Void)
+  } finally {
+    await testHelper.deleteNotifications(firstBooking._id.toString())
+    await Booking.deleteMany({ _id: { $in: [firstBooking._id, secondBooking._id] } })
+    await property.deleteOne()
+    await renter.deleteOne()
+    await Notification.deleteMany({ user: renter._id.toString() })
+    await NotificationCounter.deleteMany({ user: renter._id.toString() })
+    await testHelper.deleteLocation(locationId)
+    await testHelper.deleteAgency(agencyId)
+    jest.resetModules()
+  }
+})
+
 describe('POST /api/create-payment-intent', () => {
   it('should create payment intents', async () => {
     jest.resetModules()

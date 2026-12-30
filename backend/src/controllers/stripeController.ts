@@ -1,5 +1,6 @@
 import { Request, Response } from 'express'
 import Stripe from 'stripe'
+import mongoose from 'mongoose'
 import i18n from '../lang/i18n'
 import * as logger from '../utils/logger'
 import * as movininTypes from ':movinin-types'
@@ -162,6 +163,17 @@ export const checkCheckoutSession = async (req: Request, res: Response) => {
         return
       }
 
+      // One Stripe payment pays for one booking. paymentIntentId has a unique index,
+      // so two simultaneous requests cannot both save it.
+      const paymentIntent = session.payment_intent
+      const paymentIntentId = typeof paymentIntent === 'string' ? paymentIntent : paymentIntent?.id
+      if (paymentIntentId && await Booking.exists({ _id: { $ne: booking._id }, paymentIntentId })) {
+        logger.error(`[stripe.checkCheckoutSession] Payment ${paymentIntentId} has already been used`)
+        res.status(400).send('This payment has already been used')
+        return
+      }
+      booking.paymentIntentId = paymentIntentId
+
       booking.expireAt = undefined
       booking.status = movininTypes.BookingStatus.Paid
       await booking.save()
@@ -220,6 +232,10 @@ export const checkCheckoutSession = async (req: Request, res: Response) => {
     await booking.deleteOne()
     res.status(400).send(session.payment_status)
   } catch (err) {
+    if (err instanceof mongoose.mongo.MongoServerError && err.code === 11000) {
+      res.status(400).send('This payment has already been used')
+      return
+    }
     logger.error(`[stripe.checkCheckoutSession] ${i18n.t('ERROR')}`, err)
     res.status(400).send(i18n.t('ERROR') + err)
   }

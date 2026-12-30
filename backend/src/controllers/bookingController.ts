@@ -428,7 +428,7 @@ export const checkout = async (req: Request, res: Response) => {
     if (body.payLater) {
       // Server explicitly decides payment status for payLater
       bookingData.status = movininTypes.BookingStatus.Pending
-      bookingData.sessionId = body.sessionId
+      bookingData.sessionId = undefined
     } else {
       const { payPal, paymentIntentId, sessionId } = body
 
@@ -491,6 +491,16 @@ export const checkout = async (req: Request, res: Response) => {
         bookingData.paymentIntentId = paymentIntentId
         bookingData.status = movininTypes.BookingStatus.Paid
       } else {
+        if (body.sessionId) {
+          const existingSessionBooking = await Booking.exists({ sessionId: body.sessionId })
+          if (existingSessionBooking) {
+            const message = `Checkout session ${body.sessionId} has already been used`
+            logger.error(message, body)
+            res.status(400).send(message)
+            return
+          }
+        }
+
         //
         // Bookings created from checkout with Stripe are temporary
         // and are automatically deleted if the payment checkout session expires.

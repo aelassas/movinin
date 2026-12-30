@@ -1,4 +1,5 @@
 import { Request, Response } from 'express'
+import mongoose from 'mongoose'
 import i18n from '../lang/i18n'
 import * as logger from '../utils/logger'
 import * as movininTypes from ':movinin-types'
@@ -106,8 +107,8 @@ export const checkPayPalOrder = async (req: Request, res: Response) => {
     const paidCurrency = purchaseUnit?.amount?.currency_code
     const invoiceId = purchaseUnit?.invoice_id
 
-    // Check for invoice / booking reference mismatch
-    if (invoiceId && invoiceId !== bookingId) {
+    // Require invoice_id to match bookingId so an order cannot confirm another booking
+    if (!invoiceId || invoiceId !== bookingId) {
       logger.error(`[paypal.checkPayPalOrder] Booking ID mismatch. Expected ${bookingId}, got ${invoiceId}`)
       res.status(400).send('Booking ID mismatch')
       return

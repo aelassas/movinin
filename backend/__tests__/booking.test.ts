@@ -274,7 +274,7 @@ describe('POST /api/checkout', () => {
     // Test checkout session
     payload.paymentIntentId = undefined
     payload.customerId = undefined
-    payload.sessionId = 'xxxxxxxxxxxxxx'
+    payload.sessionId = nanoid()
     res = await request(app)
       .post('/api/checkout')
       .set(env.X_ACCESS_TOKEN, RENTER1_TOKEN)
@@ -287,6 +287,7 @@ describe('POST /api/checkout', () => {
     expect(booking?.status).toBe(movininTypes.BookingStatus.Void)
     expect(booking?.sessionId).toBe(payload.sessionId)
     payload.payLater = true
+    payload.sessionId = undefined
 
     payload.booking!.agency = testHelper.GetRandromObjectIdAsString()
     res = await request(app)
@@ -518,6 +519,47 @@ describe('POST /api/checkout', () => {
 
     expect(fulfilled).toHaveLength(1)
     await Booking.deleteMany({ paymentIntentId })
+  })
+
+  it('should reject checkout if sessionId is already used by another booking', async () => {
+    const sessionId = `cs_test_${nanoid()}`
+    const payload: movininTypes.CheckoutPayload = {
+      booking: {
+        agency: AGENCY_ID,
+        property: PROPERTY1_ID,
+        renter: RENTER1_ID,
+        location: LOCATION_ID,
+        from: new Date(2025, 8, 1),
+        to: new Date(2025, 8, 4),
+        status: movininTypes.BookingStatus.Void,
+        cancellation: false,
+        price: 3000,
+      },
+      payLater: false,
+      sessionId,
+    }
+
+    const firstRes = await request(app)
+      .post('/api/checkout')
+      .set(env.X_ACCESS_TOKEN, RENTER1_TOKEN)
+      .send(payload)
+    expect(firstRes.statusCode).toBe(200)
+
+    const secondRes = await request(app)
+      .post('/api/checkout')
+      .set(env.X_ACCESS_TOKEN, RENTER1_TOKEN)
+      .send({
+        ...payload,
+        booking: {
+          ...payload.booking!,
+          from: new Date(2025, 8, 10),
+          to: new Date(2025, 8, 13),
+        },
+      })
+    expect(secondRes.statusCode).toBe(400)
+    expect(secondRes.text).toContain('already been used')
+
+    await Booking.deleteOne({ _id: firstRes.body.bookingId })
   })
 
   it.each([
