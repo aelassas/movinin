@@ -12,6 +12,7 @@ import User from '../models/User'
 import i18n from '../lang/i18n'
 import * as env from '../config/env.config'
 import * as helper from '../utils/helper'
+import * as fileHelper from '../utils/fileHelper'
 import * as logger from '../utils/logger'
 import Location from '../models/Location'
 
@@ -93,66 +94,65 @@ export const create = async (req: Request, res: Response) => {
     const property = new Property(_property)
     await property.save()
 
-    const tempDir = path.resolve(env.CDN_TEMP_PROPERTIES)
-    const propertiesDir = path.resolve(env.CDN_PROPERTIES)
+    const movedFiles: string[] = []
+    const cleanup = async () => {
+      for (const movedFile of movedFiles) {
+        await fileHelper.safeUnlink(env.CDN_PROPERTIES, movedFile, 'property.create')
+      }
+      await Property.deleteOne({ _id: property._id })
+    }
 
     // 1. MAIN IMAGE
     if (!imageFile) {
-      await Property.deleteOne({ _id: property._id })
+      await cleanup()
       const err = 'Image file is required'
       logger.error(i18n.t('ERROR'), err)
       res.status(400).send(i18n.t('ERROR') + err)
       return
     }
 
-    const safeImage = path.basename(imageFile)
-
-    if (safeImage !== imageFile) {
-      await Property.deleteOne({ _id: property._id })
+    const sourceImagePath = fileHelper.resolveSafeFilePath(env.CDN_TEMP_PROPERTIES, imageFile)
+    if (!sourceImagePath) {
+      await cleanup()
       const err = 'Invalid image filename'
       logger.warn(`[property.create] Directory traversal attempt: ${imageFile}`)
       res.status(400).send(i18n.t('ERROR') + err)
       return
     }
 
-    const sourceImagePath = path.resolve(tempDir, safeImage)
-
-    if (!sourceImagePath.startsWith(tempDir + path.sep)) {
-      await Property.deleteOne({ _id: property._id })
-      const err = 'Invalid image path'
-      logger.warn(`[property.create] Source path escape attempt: ${sourceImagePath}`)
-      res.status(400).send(i18n.t('ERROR') + err)
-      return
-    }
-
     if (!(await helper.pathExists(sourceImagePath))) {
-      await Property.deleteOne({ _id: property._id })
+      await cleanup()
       const err = 'Image file not found'
       logger.error(i18n.t('ERROR'), err)
       res.status(400).send(i18n.t('ERROR') + err)
       return
     }
 
-    const mainExt = path.extname(safeImage).toLowerCase()
-
+    const mainExt = path.extname(imageFile).toLowerCase()
     if (!env.allowedImageExtensions.includes(mainExt)) {
-      await Property.deleteOne({ _id: property._id })
+      await cleanup()
       const err = 'Invalid image type'
       res.status(400).send(i18n.t('ERROR') + err)
       return
     }
 
     const mainFilename = `${property._id}_${Date.now()}${mainExt}`
-    const mainDestPath = path.resolve(propertiesDir, mainFilename)
-
-    if (!mainDestPath.startsWith(propertiesDir + path.sep)) {
-      await Property.deleteOne({ _id: property._id })
+    const mainDestPath = fileHelper.resolveSafeFilePath(env.CDN_PROPERTIES, mainFilename)
+    if (!mainDestPath) {
+      await cleanup()
       const err = 'Invalid destination path'
+      logger.warn(`[property.create] Destination path escape attempt: ${mainFilename}`)
       res.status(400).send(i18n.t('ERROR') + err)
       return
     }
 
-    await asyncFs.rename(sourceImagePath, mainDestPath)
+    try {
+      await asyncFs.rename(sourceImagePath, mainDestPath)
+      movedFiles.push(mainFilename)
+    } catch (renameErr) {
+      await cleanup()
+      throw renameErr
+    }
     property.image = mainFilename
 
     // 2. ADDITIONAL IMAGES
@@ -162,54 +162,48 @@ export const create = async (req: Request, res: Response) => {
       let i = 1
 
       for (const img of images) {
-        const safeImg = path.basename(img)
-
-        if (safeImg !== img) {
-          await Property.deleteOne({ _id: property._id })
+        const sourceImgPath = fileHelper.resolveSafeFilePath(env.CDN_TEMP_PROPERTIES, img)
+        if (!sourceImgPath) {
+          await cleanup()
           const err = 'Invalid image filename'
           logger.warn(`[property.create] Directory traversal attempt: ${img}`)
           res.status(400).send(i18n.t('ERROR') + err)
           return
         }
 
-        const sourceImgPath = path.resolve(tempDir, safeImg)
-
-        if (!sourceImgPath.startsWith(tempDir + path.sep)) {
-          await Property.deleteOne({ _id: property._id })
-          const err = 'Invalid image path'
-          logger.warn(`[property.create] Source path escape attempt: ${sourceImgPath}`)
-          res.status(400).send(i18n.t('ERROR') + err)
-          return
-        }
-
         if (!(await helper.pathExists(sourceImgPath))) {
-          await Property.deleteOne({ _id: property._id })
+          await cleanup()
           const err = 'Image file not found'
           logger.error(i18n.t('ERROR'), err)
           res.status(400).send(i18n.t('ERROR') + err)
           return
         }
 
-        const ext = path.extname(safeImg).toLowerCase()
-
+        const ext = path.extname(img).toLowerCase()
         if (!env.allowedImageExtensions.includes(ext)) {
-          await Property.deleteOne({ _id: property._id })
+          await cleanup()
           const err = 'Invalid image type'
           res.status(400).send(i18n.t('ERROR') + err)
           return
         }
 
         const filename = `${property._id}_${nanoid()}_${Date.now()}_${i}${ext}`
-        const destPath = path.resolve(propertiesDir, filename)
-
-        if (!destPath.startsWith(propertiesDir + path.sep)) {
-          await Property.deleteOne({ _id: property._id })
+        const destPath = fileHelper.resolveSafeFilePath(env.CDN_PROPERTIES, filename)
+        if (!destPath) {
+          await cleanup()
           const err = 'Invalid destination path'
+          logger.warn(`[property.create] Destination path escape attempt: ${filename}`)
           res.status(400).send(i18n.t('ERROR') + err)
           return
         }
 
-        await asyncFs.rename(sourceImgPath, destPath)
+        try {
+          await asyncFs.rename(sourceImgPath, destPath)
+          movedFiles.push(filename)
+        } catch (renameErr) {
+          await cleanup()
+          throw renameErr
+        }
         property.images.push(filename)
 
         i += 1
@@ -217,7 +211,6 @@ export const create = async (req: Request, res: Response) => {
     }
 
     await property.save()
-
     res.json(property)
   } catch (err) {
     logger.error(`[property.create] ${i18n.t('ERROR')} ${JSON.stringify(body)}`, err)
@@ -309,38 +302,26 @@ export const update = async (req: Request, res: Response) => {
       property.rentalTerm = rentalTerm as movininTypes.RentalTerm
       property.blockOnPay = blockOnPay
 
-      const tempDir = path.resolve(env.CDN_TEMP_PROPERTIES)
-      const propertiesDir = path.resolve(env.CDN_PROPERTIES)
-
       // 1. MAIN IMAGE
       if (image && image !== property.image) {
-        // Delete old image
-        if (property.image) {
-          const oldImagePath = path.resolve(propertiesDir, path.basename(property.image))
-          if (oldImagePath.startsWith(propertiesDir + path.sep) && await helper.pathExists(oldImagePath)) {
-            await asyncFs.unlink(oldImagePath)
-          }
-        }
+        await fileHelper.safeUnlink(env.CDN_PROPERTIES, property.image, 'property.update')
 
-        // Sanitize new image
-        const safeImage = path.basename(image)
-        if (safeImage !== image) {
+        const tempImagePath = fileHelper.resolveSafeFilePath(env.CDN_TEMP_PROPERTIES, image)
+        if (!tempImagePath) {
           throw new Error('Invalid image filename')
         }
-
-        const tempImagePath = path.resolve(tempDir, safeImage)
-        if (!tempImagePath.startsWith(tempDir + path.sep) || !(await helper.pathExists(tempImagePath))) {
+        if (!(await helper.pathExists(tempImagePath))) {
           throw new Error('Image file not found')
         }
 
-        const ext = path.extname(safeImage).toLowerCase()
+        const ext = path.extname(image).toLowerCase()
         if (!env.allowedImageExtensions.includes(ext)) {
           throw new Error('Invalid image type')
         }
 
         const filename = `${property._id}_${Date.now()}${ext}`
-        const destPath = path.resolve(propertiesDir, filename)
-        if (!destPath.startsWith(propertiesDir + path.sep)) {
+        const destPath = fileHelper.resolveSafeFilePath(env.CDN_PROPERTIES, filename)
+        if (!destPath) {
           throw new Error('Invalid destination path')
         }
 
@@ -353,10 +334,7 @@ export const update = async (req: Request, res: Response) => {
       if (images && property.images) {
         for (const img of property.images) {
           if (!images.includes(img)) {
-            const oldPath = path.resolve(propertiesDir, path.basename(img))
-            if (oldPath.startsWith(propertiesDir + path.sep) && await helper.pathExists(oldPath)) {
-              await asyncFs.unlink(oldPath)
-            }
+            await fileHelper.safeUnlink(env.CDN_PROPERTIES, img, 'property.update')
           } else {
             updatedImages.push(img)
           }
@@ -369,28 +347,23 @@ export const update = async (req: Request, res: Response) => {
         let i = 1
         for (const img of images) {
           if (!property.images.includes(img)) {
-            const safeImg = path.basename(img)
-            if (safeImg !== img) {
+            const tempImgPath = fileHelper.resolveSafeFilePath(env.CDN_TEMP_PROPERTIES, img)
+            if (!tempImgPath) {
               throw new Error('Invalid image filename')
             }
 
-            const tempImgPath = path.resolve(tempDir, safeImg)
-            if (!tempImgPath.startsWith(tempDir + path.sep)) {
-              throw new Error(`Directory traversal attempt: ${safeImg}`)
-            }
-
-            const ext = path.extname(safeImg).toLowerCase()
+            const ext = path.extname(img).toLowerCase()
             if (!env.allowedImageExtensions.includes(ext)) {
               throw new Error('Invalid image type')
             }
 
             const filename = `${property._id}_${nanoid()}_${Date.now()}_${i}${ext}`
-            const destPath = path.resolve(propertiesDir, filename)
-            if (!destPath.startsWith(propertiesDir + path.sep)) {
+            const destPath = fileHelper.resolveSafeFilePath(env.CDN_PROPERTIES, filename)
+            if (!destPath) {
               throw new Error('Invalid destination path')
             }
 
-            if ((await helper.pathExists(tempImgPath))) {
+            if (await helper.pathExists(tempImgPath)) {
               await asyncFs.rename(tempImgPath, destPath)
               property.images.push(filename)
             }
@@ -471,19 +444,11 @@ export const deleteProperty = async (req: Request, res: Response) => {
 
       await Property.deleteOne({ _id: id })
 
-      if (property.image) {
-        const image = path.join(env.CDN_PROPERTIES, property.image)
-        if (await helper.pathExists(image)) {
-          await asyncFs.unlink(image)
-        }
-      }
+      await fileHelper.safeUnlink(env.CDN_PROPERTIES, property.image, 'property.delete')
 
       if (Array.isArray(property.images)) {
         for (const imageName of property.images) {
-          const image = path.join(env.CDN_PROPERTIES, imageName)
-          if (await helper.pathExists(image)) {
-            await asyncFs.unlink(image)
-          }
+          await fileHelper.safeUnlink(env.CDN_PROPERTIES, imageName, 'property.delete')
         }
       }
 
@@ -514,13 +479,18 @@ export const uploadImage = async (req: Request, res: Response) => {
       throw new Error('[property.uploadImage] req.file not found')
     }
 
-    const filename = `${helper.getFilenameWithoutExtension(req.file.originalname)}_${nanoid()}_${Date.now()}${path.extname(req.file.originalname)}`
-    const filepath = path.join(env.CDN_TEMP_PROPERTIES, filename)
-
-    // security check: restrict allowed extensions
-    const ext = path.extname(filename)
-    if (!env.allowedImageExtensions.includes(ext.toLowerCase())) {
+    const ext = path.extname(req.file.originalname).toLowerCase()
+    if (!env.allowedImageExtensions.includes(ext)) {
       res.status(400).send('Invalid property image file type')
+      return
+    }
+
+    const baseName = path.basename(helper.getFilenameWithoutExtension(req.file.originalname))
+    const filename = `${baseName}_${nanoid()}_${Date.now()}${ext}`
+    const filepath = fileHelper.resolveSafeFilePath(env.CDN_TEMP_PROPERTIES, filename)
+    if (!filepath) {
+      logger.warn(`[property.uploadImage] Invalid property image filename: ${filename}`)
+      res.status(400).send('Invalid property image filename')
       return
     }
 
@@ -545,18 +515,10 @@ export const deleteTempImage = async (req: Request, res: Response) => {
   const { fileName } = req.params as { fileName: string }
 
   try {
-    // prevent null bytes
-    if (fileName.includes('\0')) {
-      res.status(400).send('Invalid filename')
-      return
-    }
+    const targetPath = fileHelper.resolveSafeFilePath(env.CDN_TEMP_PROPERTIES, fileName)
 
-    const baseDir = path.resolve(env.CDN_TEMP_PROPERTIES)
-    const targetPath = path.resolve(baseDir, fileName)
-
-    // critical security check: prevent directory traversal
-    if (!targetPath.startsWith(baseDir + path.sep)) {
-      logger.warn(`Directory traversal attempt: ${fileName}`)
+    if (!targetPath) {
+      logger.warn(`[property.deleteTempImage] Directory traversal attempt: ${fileName}`)
       res.status(403).send('Forbidden')
       return
     }
@@ -602,10 +564,7 @@ export const deleteImage = async (req: Request, res: Response) => {
         const index = property.images.findIndex((i) => i === imageFileName)
 
         if (index > -1) {
-          const _image = path.join(env.CDN_PROPERTIES, imageFileName)
-          if (await helper.pathExists(_image)) {
-            await asyncFs.unlink(_image)
-          }
+          await fileHelper.safeUnlink(env.CDN_PROPERTIES, imageFileName, 'property.deleteImage')
           property.images.splice(index, 1)
           await property.save()
           res.sendStatus(200)

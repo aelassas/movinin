@@ -233,6 +233,58 @@ describe('POST /api/create-property', () => {
     }
     await createdProperty?.deleteOne()
   })
+
+  it('should reject traversal filenames and disallowed extensions', async () => {
+    const token = await testHelper.signinAsAdmin()
+
+    const basePayload: movininTypes.CreatePropertyPayload = {
+      name: 'Unsafe Property',
+      agency: AGENCY1_ID,
+      type: movininTypes.PropertyType.House,
+      description: '<p>Test description</p>',
+      image: '../secret.jpg',
+      images: [],
+      bedrooms: 2,
+      bathrooms: 1,
+      kitchens: 1,
+      parkingSpaces: 1,
+      size: 120,
+      petsAllowed: false,
+      furnished: true,
+      aircon: true,
+      minimumAge: 21,
+      location: LOCATION1_ID,
+      address: '',
+      price: 1500,
+      hidden: false,
+      cancellation: 0,
+      available: true,
+      rentalTerm: movininTypes.RentalTerm.Monthly,
+    }
+
+    let res = await request(app)
+      .post('/api/create-property')
+      .set(env.X_ACCESS_TOKEN, token)
+      .send(basePayload)
+    expect(res.statusCode).toBe(400)
+
+    const badExtName = `${nanoid()}.txt`
+    const badExtPath = path.join(env.CDN_TEMP_PROPERTIES, badExtName)
+    await asyncFs.writeFile(badExtPath, 'not an image')
+    try {
+      res = await request(app)
+        .post('/api/create-property')
+        .set(env.X_ACCESS_TOKEN, token)
+        .send({ ...basePayload, image: badExtName })
+      expect(res.statusCode).toBe(400)
+    } finally {
+      if (await helper.pathExists(badExtPath)) {
+        await asyncFs.unlink(badExtPath)
+      }
+    }
+
+    await testHelper.signout(token)
+  })
 })
 
 describe('PUT /api/update-property', () => {
@@ -581,6 +633,18 @@ describe('POST /api/upload-property-image', () => {
 
     await testHelper.signout(token)
   })
+
+  it('should reject disallowed file extensions', async () => {
+    const token = await testHelper.signinAsAdmin()
+
+    const res = await request(app)
+      .post('/api/upload-property-image')
+      .set(env.X_ACCESS_TOKEN, token)
+      .attach('image', Buffer.from('not an image'), 'malicious.txt')
+    expect(res.statusCode).toBe(400)
+
+    await testHelper.signout(token)
+  })
 })
 
 describe('POST /api/delete-temp-property-image/:image', () => {
@@ -602,6 +666,22 @@ describe('POST /api/delete-temp-property-image/:image', () => {
     //   .post('/api/delete-temp-property-image/unknown.jpg')
     //   .set(env.X_ACCESS_TOKEN, token)
     // expect(res.statusCode).toBe(400)
+
+    await testHelper.signout(token)
+  })
+
+  it('should block path traversal and drive-letter prefixes', async () => {
+    const token = await testHelper.signinAsAdmin()
+
+    let res = await request(app)
+      .post('/api/delete-temp-property-image/..%2Fsecret.jpg')
+      .set(env.X_ACCESS_TOKEN, token)
+    expect(res.statusCode).toBe(403)
+
+    res = await request(app)
+      .post('/api/delete-temp-property-image/C:secret.jpg')
+      .set(env.X_ACCESS_TOKEN, token)
+    expect(res.statusCode).toBe(403)
 
     await testHelper.signout(token)
   })

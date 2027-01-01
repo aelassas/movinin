@@ -300,6 +300,18 @@ describe('POST /api/create-location-image', () => {
 
     await testHelper.signout(token)
   })
+
+  it('should reject disallowed file extensions', async () => {
+    const token = await testHelper.signinAsAdmin()
+
+    const res = await request(app)
+      .post('/api/create-location-image')
+      .set(env.X_ACCESS_TOKEN, token)
+      .attach('image', Buffer.from('not an image'), 'malicious.txt')
+    expect(res.statusCode).toBe(400)
+
+    await testHelper.signout(token)
+  })
 })
 
 describe('POST /api/update-location-image/:id', () => {
@@ -408,6 +420,22 @@ describe('POST /api/delete-temp-location-image/:image', () => {
     //   .post('/api/delete-temp-location-image/unknown.jpg')
     //   .set(env.X_ACCESS_TOKEN, token)
     // expect(res.statusCode).toBe(400)
+
+    await testHelper.signout(token)
+  })
+
+  it('should block path traversal and drive-letter prefixes', async () => {
+    const token = await testHelper.signinAsAdmin()
+
+    let res = await request(app)
+      .post('/api/delete-temp-location-image/..%2Fsecret.jpg')
+      .set(env.X_ACCESS_TOKEN, token)
+    expect(res.statusCode).toBe(403)
+
+    res = await request(app)
+      .post('/api/delete-temp-location-image/C:secret.jpg')
+      .set(env.X_ACCESS_TOKEN, token)
+    expect(res.statusCode).toBe(403)
 
     await testHelper.signout(token)
   })

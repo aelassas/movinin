@@ -1,5 +1,3 @@
-import path from 'node:path'
-import asyncFs from 'node:fs/promises'
 import escapeStringRegexp from 'escape-string-regexp'
 import { Request, Response } from 'express'
 import * as movininTypes from ':movinin-types'
@@ -11,6 +9,7 @@ import Notification from '../models/Notification'
 import Booking from '../models/Booking'
 import Property from '../models/Property'
 import * as helper from '../utils/helper'
+import * as fileHelper from '../utils/fileHelper'
 import * as logger from '../utils/logger'
 
 /**
@@ -161,30 +160,21 @@ export const deleteAgency = async (req: Request, res: Response) => {
       await User.deleteOne({ _id: id })
 
       if (agency.avatar) {
-        const avatar = path.join(env.CDN_USERS, agency.avatar)
-        if (await helper.pathExists(avatar)) {
-          await asyncFs.unlink(avatar)
-        }
+        await fileHelper.safeUnlink(env.CDN_USERS, agency.avatar, 'agency.delete')
+      }
 
-        await NotificationCounter.deleteMany({ user: id })
-        await Notification.deleteMany({ user: id })
-        await Booking.deleteMany({ agency: id })
-        const properties = await Property.find({ agency: id })
-        await Property.deleteMany({ agency: id })
-        for (const property of properties) {
-          if (property.image) {
-            const image = path.join(env.CDN_PROPERTIES, property.image)
-            if (await helper.pathExists(image)) {
-              await asyncFs.unlink(image)
-            }
-          }
-          if (property.images) {
-            for (const imageFile of property.images) {
-              const additionalImage = path.join(env.CDN_PROPERTIES, imageFile)
-              if (await helper.pathExists(additionalImage)) {
-                await asyncFs.unlink(additionalImage)
-              }
-            }
+      await NotificationCounter.deleteMany({ user: id })
+      await Notification.deleteMany({ user: id })
+      await Booking.deleteMany({ agency: id })
+      const properties = await Property.find({ agency: id })
+      await Property.deleteMany({ agency: id })
+      for (const property of properties) {
+        if (property.image) {
+          await fileHelper.safeUnlink(env.CDN_PROPERTIES, property.image, 'agency.delete')
+        }
+        if (property.images) {
+          for (const imageFile of property.images) {
+            await fileHelper.safeUnlink(env.CDN_PROPERTIES, imageFile, 'agency.delete')
           }
         }
       }

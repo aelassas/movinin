@@ -15,6 +15,7 @@ import Booking from '../models/Booking'
 import Token from '../models/Token'
 import PushToken from '../models/PushToken'
 import * as helper from '../utils/helper'
+import * as fileHelper from '../utils/fileHelper'
 import * as authHelper from '../utils/authHelper'
 import * as mailHelper from '../utils/mailHelper'
 import * as recaptchaHelper from '../utils/recaptchaHelper'
@@ -51,56 +52,6 @@ const isSafeHttpUrl = (value: unknown): value is string => {
 }
 
 /**
- * Resolve a filename against a base directory while preventing path traversal.
- * Returns null if the filename contains null bytes, directory separators, or escapes baseDir.
- *
- * @param {string} baseDir
- * @param {string} filename
- * @returns {(string | null)}
- */
-const resolveSafeFilePath = (baseDir: string, filename: string): string | null => {
-  if (!filename || typeof filename !== 'string' || filename.includes('\0')) {
-    return null
-  }
-  if (filename === '.' || filename === '..' || path.basename(filename) !== filename) {
-    return null
-  }
-  const resolvedBase = path.resolve(baseDir)
-  const targetPath = path.resolve(resolvedBase, filename)
-  if (!targetPath.startsWith(resolvedBase + path.sep)) {
-    return null
-  }
-  return targetPath
-}
-
-/**
- * Safely delete a file within a base directory, logging a warning if the path is unsafe.
- *
- * @async
- * @param {string} baseDir
- * @param {(string | null | undefined)} filename
- * @param {string} context
- * @returns {Promise<void>}
- */
-const safeUnlink = async (
-  baseDir: string,
-  filename: string | null | undefined,
-  context: string,
-) => {
-  if (!filename) {
-    return
-  }
-  const targetPath = resolveSafeFilePath(baseDir, filename)
-  if (!targetPath) {
-    logger.warn(`[${context}] Blocked unsafe file deletion path: ${filename}`)
-    return
-  }
-  if (await helper.pathExists(targetPath)) {
-    await asyncFs.unlink(targetPath)
-  }
-}
-
-/**
  * Sign Up.
  *
  * @async
@@ -124,7 +75,7 @@ const _signup = async (req: Request, res: Response, userType: movininTypes.UserT
     let avatarTempPath: string | null = null
     let avatarExt = ''
     if (body.avatar) {
-      avatarTempPath = resolveSafeFilePath(env.CDN_TEMP_USERS, body.avatar)
+      avatarTempPath = fileHelper.resolveSafeFilePath(env.CDN_TEMP_USERS, body.avatar)
       if (!avatarTempPath) {
         logger.warn(`[user.signup] Directory traversal attempt (avatar): ${body.avatar}`)
         res.status(400).send('Invalid avatar filename')
@@ -158,7 +109,7 @@ const _signup = async (req: Request, res: Response, userType: movininTypes.UserT
     // Move validated temp avatar and persist filename only after rename succeeds
     if (avatarTempPath && avatarExt) {
       const filename = `${user._id}_${Date.now()}${avatarExt}`
-      const newPath = resolveSafeFilePath(env.CDN_USERS, filename)
+      const newPath = fileHelper.resolveSafeFilePath(env.CDN_USERS, filename)
       if (!newPath) {
         logger.warn(`[user.signup] Avatar destination path escape attempt: ${filename}`)
         await user.deleteOne()
@@ -310,7 +261,7 @@ export const create = async (req: Request, res: Response) => {
     // end of security check
 
     // Validate avatar filename BEFORE saving the user
-    if (body.avatar && !resolveSafeFilePath(env.CDN_TEMP_USERS, body.avatar)) {
+    if (body.avatar && !fileHelper.resolveSafeFilePath(env.CDN_TEMP_USERS, body.avatar)) {
       logger.warn(`[user.create] Directory traversal attempt (avatar): ${body.avatar}`)
       res.status(400).send('Invalid avatar filename')
       return
@@ -337,7 +288,7 @@ export const create = async (req: Request, res: Response) => {
 
     // avatar
     if (body.avatar) {
-      const avatarPath = resolveSafeFilePath(env.CDN_TEMP_USERS, body.avatar)
+      const avatarPath = fileHelper.resolveSafeFilePath(env.CDN_TEMP_USERS, body.avatar)
       if (!avatarPath) {
         logger.warn(`[user.create] Directory traversal attempt (avatar): ${body.avatar}`)
         res.status(400).send('Invalid avatar filename')
@@ -354,7 +305,7 @@ export const create = async (req: Request, res: Response) => {
         }
 
         const filename = `${user._id}_${Date.now()}${ext}`
-        const newPath = resolveSafeFilePath(env.CDN_USERS, filename)
+        const newPath = fileHelper.resolveSafeFilePath(env.CDN_USERS, filename)
 
         if (!newPath) {
           logger.warn(`[user.create] Avatar destination path escape attempt: ${filename}`)
@@ -1524,7 +1475,7 @@ export const updateAvatar = async (req: Request, res: Response) => {
     }
 
     if (user.avatar && !user.avatar.startsWith('http')) {
-      await safeUnlink(env.CDN_USERS, user.avatar, 'user.updateAvatar')
+      await fileHelper.safeUnlink(env.CDN_USERS, user.avatar, 'user.updateAvatar')
     }
 
     await asyncFs.writeFile(filepath, req.file.buffer)
@@ -1574,7 +1525,7 @@ export const deleteAvatar = async (req: Request, res: Response) => {
       }
 
       if (user.avatar && !user.avatar.startsWith('http')) {
-        await safeUnlink(env.CDN_USERS, user.avatar, 'user.deleteAvatar')
+        await fileHelper.safeUnlink(env.CDN_USERS, user.avatar, 'user.deleteAvatar')
       }
       user.avatar = undefined
 
@@ -1923,7 +1874,7 @@ export const deleteUsers = async (req: Request, res: Response) => {
         await User.deleteOne({ _id: id })
 
         if (user.avatar && !user.avatar.startsWith('http')) {
-          await safeUnlink(env.CDN_USERS, user.avatar, 'user.delete')
+          await fileHelper.safeUnlink(env.CDN_USERS, user.avatar, 'user.delete')
         }
 
         if (user.type === movininTypes.UserType.Agency) {
@@ -1931,10 +1882,10 @@ export const deleteUsers = async (req: Request, res: Response) => {
           const properties = await Property.find({ agency: id })
           await Property.deleteMany({ agency: id })
           for (const property of properties) {
-            await safeUnlink(env.CDN_PROPERTIES, property.image, 'user.delete')
+            await fileHelper.safeUnlink(env.CDN_PROPERTIES, property.image, 'user.delete')
             if (Array.isArray(property.images)) {
               for (const additionalImageName of property.images) {
-                await safeUnlink(env.CDN_PROPERTIES, additionalImageName, 'user.delete')
+                await fileHelper.safeUnlink(env.CDN_PROPERTIES, additionalImageName, 'user.delete')
               }
             }
           }

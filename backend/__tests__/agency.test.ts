@@ -417,6 +417,26 @@ describe('DELETE /api/delete-agency/:id', () => {
     expect(agency).toBeNull()
     await testHelper.deleteLocation(locationId)
 
+    // test security: block path traversal on avatar deletion
+    const outsideFile = path.resolve(env.CDN_ROOT, `traversal-${nanoid()}.txt`)
+    await asyncFs.writeFile(outsideFile, 'keep me')
+    const relativeToUsers = path.relative(env.CDN_USERS, outsideFile)
+    const traversalAgencyName = testHelper.getAgencyName()
+    const traversalAgencyId = await testHelper.createAgency(`${traversalAgencyName}@test.movinin.io`, traversalAgencyName)
+    await User.updateOne({ _id: traversalAgencyId }, { avatar: relativeToUsers })
+
+    try {
+      res = await request(app)
+        .delete(`/api/delete-agency/${traversalAgencyId}`)
+        .set(env.X_ACCESS_TOKEN, token)
+      expect(res.statusCode).toBe(200)
+      expect(await helper.pathExists(outsideFile)).toBe(true)
+    } finally {
+      if (await helper.pathExists(outsideFile)) {
+        await asyncFs.unlink(outsideFile)
+      }
+    }
+
     await testHelper.signout(token)
   })
 })
