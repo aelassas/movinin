@@ -1665,6 +1665,86 @@ describe('GET /api/user/:id', () => {
 
     await testHelper.signout(token)
   })
+
+  it('omits customerId and restricts birthDate and cross-tenant access for agencys', async () => {
+    const agency1Id = await testHelper.createAgency(testHelper.GetRandomEmail(), 'GetUser Agency 1')
+    const agency2Id = await testHelper.createAgency(testHelper.GetRandomEmail(), 'GetUser Agency 2')
+
+    const agencyBirthDate = new Date(1985, 2, 10)
+    await User.findByIdAndUpdate(agency1Id, {
+      birthDate: agencyBirthDate,
+      customerId: `cus_${nanoid()}`,
+    })
+
+    const ownBirthDate = new Date(1990, 4, 15)
+    const ownCustomerId = `cus_${nanoid()}`
+    const ownUser = new User({
+      email: testHelper.GetRandomEmail(),
+      fullName: 'GetUser Agency 1 Customer',
+      language: testHelper.LANGUAGE,
+      type: movininTypes.UserType.User,
+      agency: agency1Id,
+      birthDate: ownBirthDate,
+      customerId: ownCustomerId,
+    })
+    await ownUser.save()
+
+    const otherUser = new User({
+      email: testHelper.GetRandomEmail(),
+      fullName: 'GetUser Agency 2 Customer',
+      language: testHelper.LANGUAGE,
+      type: movininTypes.UserType.User,
+      agency: agency2Id,
+      birthDate: new Date(1988, 1, 2),
+      customerId: `cus_${nanoid()}`,
+    })
+    await otherUser.save()
+
+    const agency1Token = await testHelper.generateToken(agency1Id)
+    const adminToken = await testHelper.signinAsAdmin()
+
+    try {
+      // Agency reading self: birthDate returned, customerId omitted
+      let res = await request(app)
+        .get(`/api/user/${agency1Id}`)
+        .set(env.X_ACCESS_TOKEN, agency1Token)
+      expect(res.statusCode).toBe(200)
+      expect(res.body).not.toHaveProperty('customerId')
+      expect(res.body.birthDate).toBe(agencyBirthDate.toISOString())
+
+      // Agency reading own user: birthDate returned, customerId omitted
+      res = await request(app)
+        .get(`/api/user/${ownUser._id.toString()}`)
+        .set(env.X_ACCESS_TOKEN, agency1Token)
+      expect(res.statusCode).toBe(200)
+      expect(res.body).not.toHaveProperty('customerId')
+      expect(res.body.birthDate).toBe(ownBirthDate.toISOString())
+
+      // Agency reading another agency or its user: rejected with 403
+      res = await request(app)
+        .get(`/api/user/${agency2Id}`)
+        .set(env.X_ACCESS_TOKEN, agency1Token)
+      expect(res.statusCode).toBe(403)
+
+      res = await request(app)
+        .get(`/api/user/${otherUser._id.toString()}`)
+        .set(env.X_ACCESS_TOKEN, agency1Token)
+      expect(res.statusCode).toBe(403)
+
+      // Admin reading agency's user: both birthDate and customerId returned
+      res = await request(app)
+        .get(`/api/user/${ownUser._id.toString()}`)
+        .set(env.X_ACCESS_TOKEN, adminToken)
+      expect(res.statusCode).toBe(200)
+      expect(res.body.customerId).toBe(ownCustomerId)
+      expect(res.body.birthDate).toBe(ownBirthDate.toISOString())
+    } finally {
+      await testHelper.signout(adminToken)
+      await User.deleteMany({ _id: { $in: [ownUser._id, otherUser._id] } })
+      await testHelper.deleteAgency(agency1Id)
+      await testHelper.deleteAgency(agency2Id)
+    }
+  })
 })
 
 describe('POST /api/create-avatar', () => {
@@ -1993,6 +2073,117 @@ describe('POST /api/users/:page/:size', () => {
     expect(res.statusCode).toBe(400)
 
     await testHelper.signout(token)
+  })
+
+  it('scopes agency user listing to own users and self, strips PII payment fields, and preserves birthDate/customerId on update', async () => {
+    const agency1Id = await testHelper.createAgency(testHelper.GetRandomEmail(), 'Agency 1')
+    const agency2Id = await testHelper.createAgency(testHelper.GetRandomEmail(), 'Agency 2')
+
+    const ownBirthDate = new Date(1990, 4, 15)
+    const ownCustomerId = `cus_${nanoid()}`
+    const ownUser = new User({
+      email: testHelper.GetRandomEmail(),
+      fullName: 'Agency 1 Customer',
+      language: testHelper.LANGUAGE,
+      type: movininTypes.UserType.User,
+      agency: agency1Id,
+      birthDate: ownBirthDate,
+      customerId: ownCustomerId,
+    })
+    await ownUser.save()
+
+    const otherUser = new User({
+      email: testHelper.GetRandomEmail(),
+      fullName: 'Agency 2 Customer',
+      language: testHelper.LANGUAGE,
+      type: movininTypes.UserType.User,
+      agency: agency2Id,
+      birthDate: new Date(1988, 1, 2),
+      customerId: `cus_${nanoid()}`,
+    })
+    await otherUser.save()
+
+    const agency1Token = await testHelper.generateToken(agency1Id)
+    const regularUserToken = await testHelper.generateToken(ownUser._id.toString())
+
+    try {
+      // Agency requesting all types only gets itself and its own customers
+      let res = await request(app)
+        .post(`/api/users/${testHelper.PAGE}/100`)
+        .set(env.X_ACCESS_TOKEN, agency1Token)
+        .send({
+          types: [movininTypes.UserType.Admin, movininTypes.UserType.Agency, movininTypes.UserType.User],
+        })
+      expect(res.statusCode).toBe(200)
+      const resultData = res.body[0].resultData as Array<Record<string, unknown>>
+      const returnedIds = resultData.map((u) => String(u._id))
+
+      expect(returnedIds).toContain(agency1Id)
+      expect(returnedIds).toContain(ownUser._id.toString())
+      expect(returnedIds).not.toContain(agency2Id)
+      expect(returnedIds).not.toContain(otherUser._id.toString())
+      expect(returnedIds).not.toContain(testHelper.getAdminUserId())
+
+      // birthDate and customerId must not be exposed to agencys
+      for (const item of resultData) {
+        expect(item).not.toHaveProperty('birthDate')
+        expect(item).not.toHaveProperty('customerId')
+      }
+
+      // Agency requesting only Admin type receives no results
+      res = await request(app)
+        .post(`/api/users/${testHelper.PAGE}/100`)
+        .set(env.X_ACCESS_TOKEN, agency1Token)
+        .send({
+          types: [movininTypes.UserType.Admin],
+        })
+      expect(res.statusCode).toBe(200)
+      expect(res.body[0].resultData).toHaveLength(0)
+
+      // Regular user is rejected
+      res = await request(app)
+        .post(`/api/users/${testHelper.PAGE}/10`)
+        .set(env.X_ACCESS_TOKEN, regularUserToken)
+        .send({
+          types: [movininTypes.UserType.User],
+        })
+      expect(res.statusCode).toBe(403)
+
+      // Agency updating own user without birthDate/customerId preserves both fields
+      res = await request(app)
+        .post('/api/update-user')
+        .set(env.X_ACCESS_TOKEN, agency1Token)
+        .send({
+          _id: ownUser._id.toString(),
+          fullName: 'Agency 1 Customer Updated',
+          phone: '01020304',
+          location: 'Updated Location',
+          bio: 'Updated Bio',
+          birthDate: ownBirthDate,
+        })
+      expect(res.statusCode).toBe(200)
+      const updatedOwnUser = await User.findById(ownUser._id)
+      expect(updatedOwnUser?.fullName).toBe('Agency 1 Customer Updated')
+      expect(updatedOwnUser?.birthDate).toStrictEqual(ownBirthDate)
+      expect(updatedOwnUser?.customerId).toBe(ownCustomerId)
+
+      // Agency cannot update another agency's user
+      res = await request(app)
+        .post('/api/update-user')
+        .set(env.X_ACCESS_TOKEN, agency1Token)
+        .send({
+          _id: otherUser._id.toString(),
+          fullName: 'Unauthorized Update',
+          phone: '',
+          location: '',
+          bio: '',
+        })
+      expect(res.statusCode).toBe(403)
+    } finally {
+      await User.deleteMany({ _id: { $in: [ownUser._id, otherUser._id] } })
+      await testHelper.deleteAgency(agency1Id)
+      await testHelper.deleteAgency(agency2Id)
+    }
   })
 })
 
