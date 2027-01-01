@@ -1,5 +1,19 @@
 # Releases
 
+## [Movin' In 8.5](https://github.com/aelassas/movinin/releases/tag/v8.5) – 2027-01-01
+
+* fix(backend): prevent path traversal and mass assignment in user avatar handling ([GHSA-38pc-9x94-m6fc](https://github.com/aelassas/movinin/security/advisories/GHSA-38pc-9x94-m6fc), reported by @ryanchou1994)
+* fix(backend): scope supplier user listing and restrict PII fields
+* fix(api): harden file upload validation and prevent path traversal
+
+### Assets
+- [movinin-8.5.apk](https://github.com/aelassas/movinin/releases/download/v8.5/movinin-8.5.apk) (114.97 MB)
+- [movinin-db.zip](https://github.com/aelassas/movinin/releases/download/v8.5/movinin-db.zip) (4.74 MB)
+
+### Source Code
+- [Source code (zip)](https://api.github.com/repos/aelassas/movinin/zipball/v8.5)
+- [Source code (tar)](https://api.github.com/repos/aelassas/movinin/tarball/v8.5)
+
 ## [Movin' In 8.4](https://github.com/aelassas/movinin/releases/tag/v8.4) – 2026-12-30
 
 * fix(security): prevent checkout session and payment reuse ([GHSA-86w9-4wvq-r94w](https://github.com/aelassas/movinin/security/advisories/GHSA-86w9-4wvq-r94w), reported by @hey-research-lab)
