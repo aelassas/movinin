@@ -418,7 +418,7 @@ describe('DELETE /api/delete-agency/:id', () => {
     await testHelper.deleteLocation(locationId)
 
     // test security: block path traversal on avatar deletion
-    const outsideFile = path.resolve(env.CDN_ROOT, `traversal-${nanoid()}.txt`)
+    const outsideFile = path.resolve(env.CDN_USERS, '..', `traversal-${nanoid()}.txt`)
     await asyncFs.writeFile(outsideFile, 'keep me')
     const relativeToUsers = path.relative(env.CDN_USERS, outsideFile)
     const traversalAgencyName = testHelper.getAgencyName()
