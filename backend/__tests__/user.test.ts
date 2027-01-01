@@ -2571,3 +2571,135 @@ describe('Push token and email notification authorization security', () => {
     expect((await User.findById(victimCustomerId))?.enableEmailNotifications).toBe(false)
   })
 })
+
+describe('Path traversal protection on avatar', () => {
+  const createdEmails: string[] = []
+  const createdFiles: string[] = []
+
+  afterEach(async () => {
+    await User.deleteMany({ email: { $in: createdEmails } })
+    createdEmails.length = 0
+
+    for (const file of createdFiles) {
+      if (await helper.pathExists(file)) {
+        await asyncFs.unlink(file)
+      }
+    }
+    createdFiles.length = 0
+  })
+
+  it('rejects traversal avatar on sign-up without creating the account', async () => {
+    const targetName = `target-${nanoid()}.jpg`
+    const targetPath = path.join(env.CDN_PROPERTIES, targetName)
+    await asyncFs.copyFile(AVATAR1_PATH, targetPath)
+    createdFiles.push(targetPath)
+
+    const email = testHelper.GetRandomEmail()
+    createdEmails.push(email)
+
+    const res = await request(app)
+      .post('/api/sign-up')
+      .send({
+        email,
+        password: testHelper.PASSWORD,
+        fullName: 'Traversal Signup User',
+        language: testHelper.LANGUAGE,
+        avatar: `../properties/${targetName}`,
+      })
+
+    expect(res.statusCode).toBe(400)
+    expect(await User.findOne({ email })).toBeNull()
+    expect(await helper.pathExists(targetPath)).toBe(true)
+  })
+
+  it('rejects traversal avatar on admin create-user without creating the account', async () => {
+    const targetName = `target-${nanoid()}.jpg`
+    const targetPath = path.join(env.CDN_PROPERTIES, targetName)
+    await asyncFs.copyFile(AVATAR1_PATH, targetPath)
+    createdFiles.push(targetPath)
+
+    const email = testHelper.GetRandomEmail()
+    createdEmails.push(email)
+    const adminToken = await testHelper.signinAsAdmin()
+
+    try {
+      const res = await request(app)
+        .post('/api/create-user')
+        .set(env.X_ACCESS_TOKEN, adminToken)
+        .send({
+          email,
+          fullName: 'Traversal Create User',
+          language: testHelper.LANGUAGE,
+          phone: '',
+          location: '',
+          bio: '',
+          password: testHelper.PASSWORD,
+          avatar: `../properties/${targetName}`,
+        })
+
+      expect(res.statusCode).toBe(400)
+      expect(await User.findOne({ email })).toBeNull()
+      expect(await helper.pathExists(targetPath)).toBe(true)
+    } finally {
+      await testHelper.signout(adminToken)
+    }
+  })
+
+  it('never unlinks files outside CDN_USERS on delete-avatar, update-avatar, or delete-users', async () => {
+    const targetName = `target-${nanoid()}.jpg`
+    const targetPath = path.join(env.CDN_PROPERTIES, targetName)
+    await asyncFs.copyFile(AVATAR1_PATH, targetPath)
+    createdFiles.push(targetPath)
+
+    const email = testHelper.GetRandomEmail()
+    createdEmails.push(email)
+    const user = new User({
+      email,
+      fullName: 'Seeded Traversal User',
+      language: testHelper.LANGUAGE,
+      type: movininTypes.UserType.User,
+      avatar: `../properties/${targetName}`,
+      verified: true,
+      active: true,
+    })
+    await user.save()
+
+    const userToken = await testHelper.generateToken(user._id.toString())
+    const adminToken = await testHelper.signinAsAdmin()
+
+    try {
+      // delete-avatar must not unlink targetPath
+      let res = await request(app)
+        .post(`/api/delete-avatar/${user._id.toString()}`)
+        .set(env.X_ACCESS_TOKEN, userToken)
+      expect(res.statusCode).toBe(200)
+      expect(await helper.pathExists(targetPath)).toBe(true)
+
+      // Re-seed traversal avatar and verify update-avatar
+      user.avatar = `../properties/${targetName}`
+      await user.save()
+
+      res = await request(app)
+        .post(`/api/update-avatar/${user._id.toString()}`)
+        .set(env.X_ACCESS_TOKEN, userToken)
+        .attach('image', AVATAR2_PATH)
+      expect(res.statusCode).toBe(200)
+      expect(await helper.pathExists(targetPath)).toBe(true)
+      createdFiles.push(path.join(env.CDN_USERS, res.body as string))
+
+      // Re-seed traversal avatar and verify delete-users
+      user.avatar = `../properties/${targetName}`
+      await user.save()
+
+      res = await request(app)
+        .post('/api/delete-users')
+        .set(env.X_ACCESS_TOKEN, adminToken)
+        .send([user._id.toString()])
+      expect(res.statusCode).toBe(200)
+      expect(await User.findById(user._id)).toBeNull()
+      expect(await helper.pathExists(targetPath)).toBe(true)
+    } finally {
+      await testHelper.signout(adminToken)
+    }
+  })
+})
